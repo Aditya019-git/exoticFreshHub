@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ExoticFresh — Fresh Exotic Vegetables & Fruits in Pune</title>
+    <!-- Free OpenStreetMap / Leaflet for optional exact delivery pin -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- ======================================================================
+     CUSTOMER APPLICATION SHELL (Shown to Guests & Customers ONLY)
+     ====================================================================== -->
+<div id="customerShell">
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="#" class="brand" onclick="showCustomerView('shop'); return false;">
+                <span class="brand-mark">🥬</span>
+                <div>
+                    <span class="brand-name">ExoticFresh</span>
+                    <span class="brand-city">Pune</span>
+                </div>
+            </a>
+
+            <nav class="site-nav" id="customerNav">
+                <button class="nav-link active" data-cview="shop" onclick="showCustomerView('shop')">Fresh Produce</button>
+                <button class="nav-link hidden" id="navMyOrders" data-cview="orders" onclick="showCustomerView('orders')">My Orders</button>
+                <button class="nav-link hidden" id="navMyAccount" data-cview="account" onclick="showCustomerView('account')">My Account</button>
+            </nav>
+
+            <div class="header-actions">
+                <button class="btn-cart" onclick="openCartDrawer()">
+                    <span>🛒 Cart</span>
+                    <span id="cartBadge" class="cart-count">0</span>
+                </button>
+                <div id="authHeaderSlot">
+                    <button class="btn btn-primary" onclick="openAuthModal()">Sign In</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container main-content">
+        <!-- VIEW 1: SHOP / BROWSE -->
+        <section id="cview-shop" class="cview active">
+            <div class="hero-grid" id="heroBanners"></div>
+
+            <!-- Clear 2-Mode Storefront Switcher: Instant (Today) vs Pre-Book / Wholesale (Tomorrow) -->
+            <div class="shop-mode-bar">
+                <button class="shop-mode-tab active" data-shopmode="INSTANT" onclick="setShopMode('INSTANT')">
+                    <span class="shop-mode-icon">⚡</span>
+                    <div>
+                        <strong>Instant Delivery (Today)</strong>
+                        <small>In-stock produce • 100% payment • Immediate dispatch</small>
+                    </div>
+                </button>
+                <button class="shop-mode-tab" data-shopmode="PREBOOK" onclick="setShopMode('PREBOOK')">
+                    <span class="shop-mode-icon">📅</span>
+                    <div>
+                        <strong>Pre-Book &amp; Wholesale (Tomorrow)</strong>
+                        <small>Any item or bulk order • 50% advance today, 50% before dispatch</small>
+                    </div>
+                </button>
+            </div>
+
+            <div id="moveToPrebookBanner" class="move-cart-banner hidden"></div>
+
+            <div class="toolbar-row">
+                <div>
+                    <h1 class="page-title" id="shopHeading">Fresh Harvest — Ready Today</h1>
+                    <p class="page-subtitle" id="wholesaleNote">Hand-picked exotic vegetables and fruits delivered across Pune.</p>
+                </div>
+                <div class="category-pills" id="categoryPills"></div>
+            </div>
+
+            <div class="product-grid" id="productGrid"></div>
+        </section>
+
+        <!-- VIEW 2: MY ACCOUNT & SAVED ADDRESSES -->
+        <section id="cview-account" class="cview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">My Account</h1>
+                    <p class="page-subtitle">Manage your personal details and saved Pune delivery addresses.</p>
+                </div>
+                <button class="btn btn-outline" onclick="signOut()">Sign Out</button>
+            </div>
+
+            <div class="account-layout">
+                <!-- Personal Details -->
+                <div class="panel">
+                    <h2 class="panel-title">Personal Details</h2>
+                    <form id="profileForm" class="form-vertical" onsubmit="saveProfile(event)">
+                        <div class="field">
+                            <label>WhatsApp Mobile Number</label>
+                            <input type="text" id="profPhone" disabled />
+                            <small class="field-hint">Verified via WhatsApp</small>
+                        </div>
+                        <div class="field">
+                            <label for="profName">Full Name *</label>
+                            <input type="text" id="profName" placeholder="Enter your full name" required />
+                        </div>
+                        <div class="field">
+                            <label for="profEmail">Email Address <span class="opt">(optional)</span></label>
+                            <input type="email" id="profEmail" placeholder="you@example.com" />
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </form>
+                </div>
+
+                <!-- Saved Delivery Addresses -->
+                <div class="panel">
+                    <div class="panel-header-row">
+                        <div>
+                            <h2 class="panel-title">Saved Delivery Addresses</h2>
+                            <p class="panel-subtitle">Choose your default address or add locations like Home, Shop, or Kitchen.</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="openAddressModal()">+ Add Address</button>
+                    </div>
+                    <div id="savedAddressesList" class="address-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: MY ORDERS -->
+        <section id="cview-orders" class="cview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">My Orders</h1>
+                    <p class="page-subtitle">Track active deliveries, view bills, or pay remaining balances.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadCustomerOrders()">Refresh</button>
+            </div>
+            <div id="customerOrdersList"></div>
+        </section>
+    </main>
+</div>
+
+<!-- ======================================================================
+     ADMIN & STAFF PORTAL SHELL (Shown ONLY after Admin/Staff Mobile Login)
+     Left Navigation Sidebar + Single Spacious Active Workspace on Right
+     ====================================================================== -->
+<div id="adminShell" class="admin-shell hidden">
+    <aside class="admin-sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-mark">🥬</span>
+            <div>
+                <div class="sidebar-title">ExoticFresh</div>
+                <div class="sidebar-sub">Operations Portal</div>
+            </div>
+        </div>
+
+        <div class="staff-card" id="staffIdentityCard"></div>
+
+        <nav class="sidebar-nav" id="adminSidebarNav">
+            <button class="side-link active" id="sideLinkOverview" data-aview="overview" onclick="showAdminView('overview')">
+                <span>📊</span> Overview
+            </button>
+            <button class="side-link hidden" id="sideLinkDriverDeliveries" data-aview="driver-deliveries" onclick="showAdminView('driver-deliveries')">
+                <span>🚚</span> My Deliveries
+            </button>
+            <button class="side-link hidden" id="sideLinkDriverHistory" data-aview="driver-history" onclick="showAdminView('driver-history')">
+                <span>💵</span> Payment History
+            </button>
+            <button class="side-link" id="sideLinkCustomers" data-aview="customers" onclick="showAdminView('customers')">
+                <span>👥</span> Customers
+            </button>
+            <button class="side-link hidden" id="sideLinkTeam" data-aview="team" onclick="showAdminView('team')">
+                <span>🛡️</span> Team & Roles
+            </button>
+            <button class="side-link" id="sideLinkOrders" data-aview="orders" onclick="showAdminView('orders')">
+                <span>📦</span> Orders
+            </button>
+            <button class="side-link" id="sideLinkCatalogue" data-aview="catalogue" onclick="showAdminView('catalogue')">
+                <span>🥦</span> Products &amp; Stock
+            </button>
+            <button class="side-link" id="sideLinkSettings" data-aview="settings" onclick="showAdminView('settings')">
+                <span>⚙️</span> Pricing &amp; Settings
+            </button>
+            <button class="side-link" id="sideLinkDelivery" data-aview="delivery" onclick="showAdminView('delivery')">
+                <span>🛵</span> Delivery Partners
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <button class="btn btn-outline btn-full" onclick="signOut()">Sign Out</button>
+        </div>
+    </aside>
+
+    <main class="admin-main">
+        <!-- ADMIN VIEW 1: OVERVIEW -->
+        <section id="aview-overview" class="aview active">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Overview</h1>
+                    <p class="page-subtitle">Today's summary across orders, customers, and deliveries.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadAdminOverview()">Refresh</button>
+            </div>
+            <div class="kpi-grid" id="adminKpis"></div>
+            <div class="panel mt-24">
+                <h2 class="panel-title">Recent Orders</h2>
+                <div id="adminOverviewOrders" class="mt-16"></div>
+            </div>
+        </section>
+
+        <!-- DRIVER VIEW 1: MY ASSIGNED DELIVERIES (Fleet Driver Only) -->
+        <section id="aview-driver-deliveries" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">My Assigned Deliveries</h1>
+                    <p class="page-subtitle">Orders assigned to you by ExoticFresh. Update payment status when cash or UPI is collected.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadDriverPortal()">Refresh</button>
+            </div>
+            <div id="driverAssignedList"></div>
+        </section>
+
+        <!-- DRIVER VIEW 2: MY PAYMENT & CASH COLLECTION HISTORY (Fleet Driver Only) -->
+        <section id="aview-driver-history" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">My Payment &amp; Cash History</h1>
+                    <p class="page-subtitle">Complete record of Cash on Delivery and UPI payments collected on your deliveries.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadDriverPortal()">Refresh</button>
+            </div>
+            <div class="kpi-grid" id="driverKpis"></div>
+            <div class="panel mt-24">
+                <h2 class="panel-title">Collection Ledger</h2>
+                <div id="driverLedgerTable" class="mt-16"></div>
+            </div>
+        </section>
+
+        <!-- ADMIN VIEW 2: CUSTOMERS DIRECTORY -->
+        <section id="aview-customers" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Registered Customers</h1>
+                    <p class="page-subtitle">Customers who have signed up via WhatsApp and added Pune delivery addresses.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadAdminCustomers()">Refresh</button>
+            </div>
+            <div class="panel">
+                <div id="adminCustomersTable"></div>
+            </div>
+        </section>
+
+        <!-- ADMIN VIEW 3: TEAM & ROLES (SUPER ADMIN ONLY) -->
+        <section id="aview-team" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Team & Roles</h1>
+                    <p class="page-subtitle">Add staff members who can log into this portal using their mobile number. Customers sign up themselves on the storefront.</p>
+                </div>
+                <button class="btn btn-primary" onclick="openStaffModal()">+ Add Team Member</button>
+            </div>
+            <div class="panel">
+                <div id="adminTeamTable"></div>
+            </div>
+        </section>
+
+        <!-- ADMIN VIEW 4: ORDERS -->
+        <section id="aview-orders" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Order Management</h1>
+                    <p class="page-subtitle">Manage next-day wholesale stock confirmations, bulk delivery assignments, and balance payments.</p>
+                </div>
+                <button class="btn btn-outline" onclick="loadAdminOrders()">Refresh</button>
+            </div>
+            <div id="adminOrdersList"></div>
+        </section>
+
+        <!-- ADMIN VIEW 5: PRODUCTS & STOCK -->
+        <section id="aview-catalogue" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Products & Stock</h1>
+                    <p class="page-subtitle">Update prices, add farm stock arrivals, or log damaged produce.</p>
+                </div>
+                <button class="btn btn-primary" onclick="openProductModal()">+ Add Product</button>
+            </div>
+            <div class="panel">
+                <div id="adminProductsList"></div>
+            </div>
+        </section>
+
+        <!-- ADMIN VIEW 6: PRICING & SETTINGS -->
+        <section id="aview-settings" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Pricing & Business Settings</h1>
+                    <p class="page-subtitle">Configure wholesale thresholds (by KG or Quantity), bulk delivery cutoff, and UPI details.</p>
+                </div>
+            </div>
+            <div class="two-col">
+                <div class="panel">
+                    <h2 class="panel-title">Business Rules</h2>
+                    <form id="settingsForm" class="form-vertical mt-16" onsubmit="saveSettings(event)">
+                        <div class="field">
+                            <label>Wholesale Threshold Basis</label>
+                            <select id="setWholesaleMode">
+                                <option value="WEIGHT_KG">Minimum Combined Weight (KG)</option>
+                                <option value="ITEM_QUANTITY">Minimum Combined Quantity (Packs / Units)</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Minimum Wholesale Threshold</label>
+                            <input type="number" step="0.5" id="setWholesaleMin" required />
+                        </div>
+                        <div class="field">
+                            <label>Bulk Delivery Review Threshold (kg)</label>
+                            <input type="number" step="0.5" id="setBulkThreshold" required />
+                        </div>
+                        <div class="field">
+                            <label>If Bulk Order Is Not Reviewed In Time</label>
+                            <select id="setEscalationPolicy">
+                                <option value="ESCALATE_WHATSAPP_OWNER">Notify Owner on WhatsApp (Keep Order Safe)</option>
+                                <option value="AUTO_DISPATCH_EXTERNAL">Auto-Assign External Delivery Partner</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>UPI ID (for 50% Balance QR)</label>
+                            <input type="text" id="setUpiVpa" required />
+                        </div>
+                        <div class="field">
+                            <label>Admin Alert WhatsApp Number</label>
+                            <input type="text" id="setAdminWa" required />
+                        </div>
+                        <div class="field">
+                            <label>Owner Backup WhatsApp Number</label>
+                            <input type="text" id="setOwnerWa" required />
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save Settings</button>
+                    </form>
+                </div>
+
+                <div class="panel">
+                    <h2 class="panel-title">Wholesale Discount Slabs</h2>
+                    <div id="wholesaleRulesList" class="mt-16"></div>
+                    <form class="form-vertical mt-24" onsubmit="addWholesaleRule(event)">
+                        <h3 class="sub-heading">Add Discount Slab</h3>
+                        <div class="field">
+                            <label>Slab Name</label>
+                            <input type="text" id="wrName" placeholder="e.g. Wholesale 30+ kg" required />
+                        </div>
+                        <div class="form-row">
+                            <div class="field">
+                                <label>Type</label>
+                                <select id="wrType">
+                                    <option value="WEIGHT_KG">KG</option>
+                                    <option value="ITEM_QUANTITY">Quantity</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Minimum</label>
+                                <input type="number" step="0.5" id="wrMin" required />
+                            </div>
+                            <div class="field">
+                                <label>Discount %</label>
+                                <input type="number" step="0.5" id="wrPct" required />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-outline">Add Slab</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- ADMIN VIEW 7: DELIVERY PARTNERS -->
+        <section id="aview-delivery" class="aview">
+            <div class="section-header">
+                <div>
+                    <h1 class="page-title">Delivery Partners</h1>
+                    <p class="page-subtitle">Enable or disable Pune delivery partners used for instant and bulk dispatch.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <div id="providersList"></div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ======================================================================
+     SLIDE-OVER CART & CHECKOUT DRAWER (Wide 2-Column + Separate Instant & Pre-Book Tabs)
+     ====================================================================== -->
+<div id="cartOverlay" class="drawer-overlay hidden" onclick="closeCartDrawer()"></div>
+<aside id="cartDrawer" class="drawer hidden">
+    <div class="drawer-head">
+        <div>
+            <h2>Your Cart</h2>
+            <div class="cart-tab-bar mt-8">
+                <button class="cart-tab active" data-carttab="INSTANT" onclick="switchCartTab('INSTANT')">
+                    ⚡ Today's Instant (<span id="instantTabCount">0</span>)
+                </button>
+                <button class="cart-tab" data-carttab="PREBOOK" onclick="switchCartTab('PREBOOK')">
+                    📅 Tomorrow's Pre-Book (<span id="prebookTabCount">0</span>)
+                </button>
+            </div>
+        </div>
+        <button class="icon-close" onclick="closeCartDrawer()">✕</button>
+    </div>
+    <div class="drawer-body drawer-grid">
+        <div class="drawer-col-items">
+            <div id="cartItemsList"></div>
+            <div id="cartWholesaleBanner" class="info-banner hidden"></div>
+        </div>
+
+        <div id="cartCheckoutControls" class="drawer-col-summary hidden">
+            <div class="field" id="checkoutAddressBlock">
+                <label>Deliver To</label>
+                <select id="checkoutAddressSelect" onchange="refreshCartPreview()"></select>
+                <a href="#" class="text-link" onclick="closeCartDrawer(); openAddressModal(); return false;">+ Add another delivery address</a>
+            </div>
+
+            <div id="cartRuleNotice" class="rule-notice mt-16"></div>
+
+            <div id="cartTotalsBox" class="totals-box mt-16"></div>
+        </div>
+    </div>
+    <div class="drawer-foot">
+        <button id="placeOrderBtn" class="btn btn-primary btn-lg btn-full" disabled onclick="handleCheckoutClick()">
+            Proceed to Checkout
+        </button>
+    </div>
+</aside>
+
+<!-- Shared Pune & PCMC Locality Suggestions -->
+<datalist id="puneAreaList">
+    <option value="Akurdi"></option>
+    <option value="Aundh"></option>
+    <option value="Balewadi"></option>
+    <option value="Baner"></option>
+    <option value="Chinchwad"></option>
+    <option value="Hadapsar"></option>
+    <option value="Hinjewadi"></option>
+    <option value="Katraj"></option>
+    <option value="Kharadi"></option>
+    <option value="Kondhwa"></option>
+    <option value="Koregaon Park"></option>
+    <option value="Kothrud"></option>
+    <option value="Nigdi"></option>
+    <option value="Pimpri"></option>
+    <option value="Ravet"></option>
+    <option value="Shivajinagar"></option>
+    <option value="Viman Nagar"></option>
+    <option value="Wakad"></option>
+</datalist>
+
+<!-- ======================================================================
+     MODAL: SIGN IN & WIDE HORIZONTAL ONBOARDING (Zero Scroll!)
+     ====================================================================== -->
+<div id="authModal" class="modal hidden">
+    <div id="authModalDialog" class="modal-dialog modal-sm">
+        <div class="modal-head">
+            <h2 id="authModalTitle">Sign In to ExoticFresh</h2>
+            <button class="icon-close" id="authCloseBtn" onclick="closeAuthModal()">✕</button>
+        </div>
+
+        <!-- Step 1: Enter Mobile Number -->
+        <div id="authStepPhone" class="auth-step">
+            <p class="modal-desc">Enter your 10-digit mobile number. We will send a one-time verification code on WhatsApp.</p>
+            <form class="form-vertical mt-16" onsubmit="submitPhoneForOtp(event)">
+                <div class="field">
+                    <label for="loginPhoneInput">Mobile Number</label>
+                    <div class="phone-input-wrap">
+                        <span class="phone-prefix">+91</span>
+                        <input type="tel" id="loginPhoneInput" maxlength="10" placeholder="98220 00000" required />
+                    </div>
+                </div>
+                <button type="submit" id="sendOtpBtn" class="btn btn-primary btn-lg btn-full">Send WhatsApp Code</button>
+            </form>
+        </div>
+
+        <!-- Step 2: Verify 6-Digit OTP -->
+        <div id="authStepOtp" class="auth-step hidden">
+            <p class="modal-desc">Enter the 6-digit code sent to your WhatsApp <strong id="otpMaskedPhone"></strong>.</p>
+            <form class="form-vertical mt-16" onsubmit="submitOtpVerify(event)">
+                <div class="field">
+                    <label for="loginOtpInput">Verification Code</label>
+                    <input type="text" id="loginOtpInput" inputmode="numeric" maxlength="6" class="otp-input" placeholder="• • • • • •" required />
+                </div>
+                <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-lg btn-full">Verify & Continue</button>
+                <div class="row-between mt-12">
+                    <button type="button" class="text-btn" onclick="backToPhoneStep()">← Change mobile number</button>
+                    <button type="button" class="text-btn" onclick="resendOtp()">Resend code</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Step 3: Wide 2-Column Customer Onboarding (Fits horizontally with no scroll!) -->
+        <div id="authStepOnboard" class="auth-step hidden">
+            <p class="modal-desc">Welcome! Complete your details once so we can deliver fresh produce right to your door.</p>
+            <form class="mt-16" onsubmit="submitOnboarding(event)">
+                <div class="onboard-grid">
+                    <div class="form-vertical">
+                        <div class="divider-label">Your Details</div>
+                        <div class="field">
+                            <label for="obName">Full Name *</label>
+                            <input type="text" id="obName" placeholder="Your full name" required />
+                        </div>
+                        <div class="field">
+                            <label for="obEmail">Email <span class="opt">(optional)</span></label>
+                            <input type="email" id="obEmail" placeholder="name@example.com" />
+                        </div>
+                        <div class="field">
+                            <label for="obAddressLine">Flat / Shop No., Building & Street *</label>
+                            <input type="text" id="obAddressLine" placeholder="e.g. Flat 204, Nisarg Society, Walhekar Wadi Road" required />
+                        </div>
+                        <div class="field">
+                            <label for="obLandmark">Landmark <span class="opt">(optional)</span></label>
+                            <input type="text" id="obLandmark" placeholder="e.g. Near Karve Statue" />
+                        </div>
+                    </div>
+
+                    <div class="form-vertical">
+                        <div class="divider-label">Delivery Area & Google Location</div>
+                        <div class="form-row">
+                            <div class="field">
+                                <label for="obLabel">Save As</label>
+                                <select id="obLabel">
+                                    <option value="Home">Home</option>
+                                    <option value="Shop">Shop</option>
+                                    <option value="Kitchen">Kitchen</option>
+                                    <option value="Office">Office</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="obPincode">Pincode *</label>
+                                <input type="text" id="obPincode" maxlength="6" placeholder="411044" required />
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="obArea">Pune / PCMC Area *</label>
+                            <input type="text" id="obArea" list="puneAreaList" placeholder="Type or select area (e.g. Akurdi, Baner, Kothrud)" required />
+                        </div>
+
+                        <div class="location-box">
+                            <div class="row-between">
+                                <label class="loc-title">Google Location <span class="opt">(optional)</span></label>
+                                <a href="https://maps.google.com" target="_blank" rel="noopener" class="text-link" style="margin-top:0;">Open Google Maps ↗</a>
+                            </div>
+                            <button type="button" class="btn btn-outline btn-full mt-8" onclick="detectGoogleLocation('ob')">
+                                📍 Add Current Google Location
+                            </button>
+                            <input type="url" id="obMapsLink" class="mt-8" placeholder="Or paste Google Maps share link (optional)" />
+                            <div id="obCoordStatus" class="coord-status hidden"></div>
+                            <input type="hidden" id="obLat" />
+                            <input type="hidden" id="obLng" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-foot-bar">
+                    <button type="submit" class="btn btn-primary btn-lg">Complete Setup</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================================
+     MODAL: ADD / EDIT SAVED ADDRESS (Wide 2-Column Layout)
+     ====================================================================== -->
+<div id="addressModal" class="modal hidden">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-head">
+            <h2 id="addressModalTitle">Add Delivery Address</h2>
+            <button class="icon-close" onclick="closeAddressModal()">✕</button>
+        </div>
+        <form class="mt-16" onsubmit="submitAddressForm(event)">
+            <input type="hidden" id="addrEditId" />
+            <div class="onboard-grid">
+                <div class="form-vertical">
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="addrLabel">Address Label</label>
+                            <select id="addrLabel">
+                                <option value="Home">Home</option>
+                                <option value="Shop">Shop</option>
+                                <option value="Kitchen">Kitchen</option>
+                                <option value="Office">Office</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="addrPincode">Pincode *</label>
+                            <input type="text" id="addrPincode" maxlength="6" placeholder="411044" required />
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="addrArea">Pune / PCMC Area *</label>
+                        <input type="text" id="addrArea" list="puneAreaList" placeholder="Type or select area (e.g. Akurdi, Baner)" required />
+                    </div>
+                    <div class="field">
+                        <label for="addrLine">Flat / Shop No., Building & Street *</label>
+                        <input type="text" id="addrLine" placeholder="Complete delivery address" required />
+                    </div>
+                    <div class="field">
+                        <label for="addrLandmark">Landmark <span class="opt">(optional)</span></label>
+                        <input type="text" id="addrLandmark" placeholder="Nearby landmark" />
+                    </div>
+                </div>
+
+                <div class="form-vertical">
+                    <div class="location-box">
+                        <div class="row-between">
+                            <label class="loc-title">Google Location <span class="opt">(optional)</span></label>
+                            <a href="https://maps.google.com" target="_blank" rel="noopener" class="text-link" style="margin-top:0;">Open Google Maps ↗</a>
+                        </div>
+                        <button type="button" class="btn btn-outline btn-full mt-8" onclick="detectGoogleLocation('addr')">
+                            📍 Add Current Google Location
+                        </button>
+                        <input type="url" id="addrMapsLink" class="mt-8" placeholder="Or paste Google Maps share link (optional)" />
+                        <div id="addrCoordStatus" class="coord-status hidden"></div>
+                        <input type="hidden" id="addrLat" />
+                        <input type="hidden" id="addrLng" />
+                    </div>
+
+                    <label class="checkbox-label mt-8">
+                        <input type="checkbox" id="addrDefault" checked /> Set as my default delivery address
+                    </label>
+                </div>
+            </div>
+
+            <div class="modal-foot-bar">
+                <button type="submit" class="btn btn-primary btn-lg">Save Address</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================
+     MODAL: ADD TEAM MEMBER (Super Admin Only)
+     ====================================================================== -->
+<div id="staffModal" class="modal hidden">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-head">
+            <h2>Add Team Member</h2>
+            <button class="icon-close" onclick="closeStaffModal()">✕</button>
+        </div>
+        <p class="modal-desc">They will automatically open the Operations Portal when signing in with this mobile number.</p>
+        <form class="form-vertical mt-16" onsubmit="submitNewStaff(event)">
+            <div class="field">
+                <label for="stName">Full Name *</label>
+                <input type="text" id="stName" placeholder="Staff member name" required />
+            </div>
+            <div class="field">
+                <label for="stPhone">Mobile Number *</label>
+                <div class="phone-input-wrap">
+                    <span class="phone-prefix">+91</span>
+                    <input type="tel" id="stPhone" maxlength="10" placeholder="98220 00000" required />
+                </div>
+            </div>
+            <div class="field">
+                <label for="stEmail">Email <span class="opt">(optional)</span></label>
+                <input type="email" id="stEmail" placeholder="staff@exoticfresh.in" />
+            </div>
+            <div class="field">
+                <label for="stRole">Role *</label>
+                <select id="stRole" required>
+                    <option value="ADMIN_EMPLOYEE">Admin Staff</option>
+                    <option value="WAREHOUSE_STAFF">Warehouse Staff</option>
+                    <option value="DELIVERY_MANAGER">Delivery Manager</option>
+                    <option value="DELIVERY_DRIVER">Fleet Driver (Own Delivery Team)</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-full">Create Staff Account</button>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================
+     MODAL: ADD / EDIT PRODUCT CARD (Full Admin Card Control + Photo Upload)
+     ====================================================================== -->
+<div id="productModal" class="modal hidden">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-head">
+            <h2 id="productModalTitle">Add Product Card</h2>
+            <button class="icon-close" onclick="closeProductModal()">✕</button>
+        </div>
+        <form class="mt-16" onsubmit="submitProductForm(event)">
+            <input type="hidden" id="npEditId" />
+            <div class="onboard-grid">
+                <div class="form-vertical">
+                    <div class="field"><label>Product Name *</label><input type="text" id="npName" placeholder="e.g. Broccoli" required /></div>
+                    <div class="field"><label>Description *</label><input type="text" id="npDesc" placeholder="Short quality description" required /></div>
+                    <div class="form-row">
+                        <div class="field"><label>Category *</label><input type="text" id="npCategory" value="Exotic Vegetables" required /></div>
+                        <div class="field">
+                            <label>Pricing Unit *</label>
+                            <select id="npPricingUnit" onchange="applyDefaultPackPreset()">
+                                <option value="KG">Per Kilogram (KG)</option>
+                                <option value="PIECE">Per Piece</option>
+                                <option value="BUNCH">Per Bunch</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="field"><label>Price per Base Unit (₹) *</label><input type="number" step="1" id="npPrice" value="140" required /></div>
+                        <div class="field"><label>Weight of 1 Unit (kg) *</label><input type="number" step="0.05" id="npWeight" value="1.0" required /></div>
+                    </div>
+                    <div class="field" id="npStockField">
+                        <label>Opening Stock (in kg / pieces / bunches) *</label>
+                        <input type="number" step="0.5" id="npStock" value="25" required />
+                    </div>
+                </div>
+
+                <div class="form-vertical">
+                    <div class="field">
+                        <label>Product Photo URL (original web photo or uploaded photo)</label>
+                        <input type="text" id="npImageUrl" placeholder="https://... or upload below" oninput="previewProductPhoto()" />
+                    </div>
+                    <div class="photo-upload-row">
+                        <input type="file" id="npImageFile" accept=".jpg,.jpeg,.png,.webp" onchange="uploadProductImageFile(this)" />
+                        <img id="npImagePreview" class="admin-photo-preview hidden" alt="Preview" />
+                    </div>
+                    <div class="field">
+                        <label>Pack / Weight Brackets (format: multiplier:label)</label>
+                        <input type="text" id="npPacks" value="0.25:250 g,0.5:500 g,1:1 kg,5:5 kg" required />
+                        <small class="field-hint">Example: 0.25:250 g,0.5:500 g,1:1 kg,5:5 kg</small>
+                    </div>
+                    <label class="checkbox-label"><input type="checkbox" id="npWholesale" checked /> Eligible for combined-cart wholesale discount</label>
+                    <label class="checkbox-label"><input type="checkbox" id="npVisible" checked /> Visible on Customer Storefront</label>
+                </div>
+            </div>
+            <div class="modal-foot-bar">
+                <button type="submit" class="btn btn-primary btn-lg">Save Product Card</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================================================================
+     MODAL: REMAINING 50% PAYMENT OPTIONS (UPI App / QR Code / UPI ID / COD Info)
+     ====================================================================== -->
+<div id="qrModal" class="modal hidden">
+    <div class="modal-dialog modal-md">
+        <div class="modal-head">
+            <h2>Pay Remaining 50% Balance</h2>
+            <button class="icon-close" onclick="closeQrModal()">✕</button>
+        </div>
+        <div id="qrModalBody"></div>
+    </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

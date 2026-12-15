@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: exoticfresh-hub
+  datasource:
+    url: jdbc:h2:mem:exoticfresh;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+exoticfresh:
+  business-name: "ExoticFresh"
+  upi-vpa: "exoticfresh@upi"
+  admin-whatsapp: "+919822000001"
+  owner-backup-whatsapp: "+919822000002"
+  warehouse-name: "Pune Central Hub - Market Yard, Gultekdi"
+  warehouse-lat: 18.4910
+  warehouse-lng: 73.8685
+  super-admin:
+    phone: "+919822000001"
+    full-name: "ExoticFresh Owner"
+  auth:
+    jwt-secret: "exoticfresh-change-this-32-byte-secret-in-production-env"
+    session-days: 30
+    cookie-secure: false # Set true behind HTTPS in production
